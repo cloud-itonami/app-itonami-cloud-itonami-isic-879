@@ -1,0 +1,122 @@
+; Pure Kotoba S-form Companion Ontology for cloud-itonami/app-itonami-cloud-itonami-isic-879
+; Conforms to kotoba/oac/v1 S-form (zero EDN reader tags, Data != Authority).
+; Primary executable OSDK SSOT: osdk/ontology.mts + osdk/runtime.mts
+
+(ontology cloud.itonami.residentialcarecoordination.ontology
+  (:version 1)
+  (:schema-version "kotoba/oac/v1")
+  (:status :active-companion)
+  (:as-of "2026-12-15")
+  (:authority "cloud-itonami/app-itonami-cloud-itonami-isic-879")
+  (:iri-base "https://itonami.cloud/ns/residential-care-coordination#")
+
+  (class :residential-care-coordination/ResidentRecord
+    (:extends [:kotoba/Resource])
+    (:implements [:residential-care-coordination/DomainGovernedArtifact])
+    (:primary-key :residential-care-coordination/entityId)
+    (:required [:residential-care-coordination/entityId :residential-care-coordination/residentName :residential-care-coordination/registrationDate :residential-care-coordination/isVerified :residential-care-coordination/guardianContact :residential-care-coordination/admissionYear])
+    (:invariant "resident.isVerified == true AND resident.entityId exists in store")
+    (:meaning "Hard governor check ensuring the target resident exists and is registered/verified in the store before any proposal is accepted."))
+
+  (class :residential-care-coordination/CoordinationProposal
+    (:extends [:kotoba/Resource])
+    (:implements [:residential-care-coordination/DomainGovernedArtifact])
+    (:primary-key :residential-care-coordination/entityId)
+    (:required [:residential-care-coordination/entityId :residential-care-coordination/proposalType :residential-care-coordination/submittedAt :residential-care-coordination/effect :residential-care-coordination/narrative :residential-care-coordination/isApproved])
+    (:invariant "proposal.effect == 'propose'")
+    (:meaning "Hard governor check ensuring only proposals with effect 'propose' are accepted; any other effect value is permanently rejected."))
+
+  (class :residential-care-coordination/GovernorDecision
+    (:extends [:kotoba/Resource])
+    (:implements [:residential-care-coordination/DomainGovernedArtifact])
+    (:primary-key :residential-care-coordination/entityId)
+    (:required [:residential-care-coordination/entityId :residential-care-coordination/decisionOutcome :residential-care-coordination/decidedAt :residential-care-coordination/advisorConfidence :residential-care-coordination/hardCheckPassed :residential-care-coordination/escalationReason])
+    (:invariant "proposal.narrative does not match any excluded scope pattern")
+    (:meaning "Hard governor check permanently blocking medication, clinical diagnosis, care-plan changes, physical restraint, guardianship/custody decisio"))
+
+  (class :residential-care-coordination/SafetyConcernFlag
+    (:extends [:kotoba/Resource])
+    (:implements [:residential-care-coordination/DomainGovernedArtifact])
+    (:primary-key :residential-care-coordination/entityId)
+    (:required [:residential-care-coordination/entityId :residential-care-coordination/concernDescription :residential-care-coordination/raisedAt :residential-care-coordination/severityLevel :residential-care-coordination/isResolved :residential-care-coordination/resolvedAt])
+    (:invariant "0.0 <= advisorConfidence <= 1.0")
+    (:meaning "Tracks advisor confidence through the proposal-advise-govern-decide pipeline, earning trust via structured oversight."))
+
+  (class :residential-care-coordination/StaffShiftProposal
+    (:extends [:kotoba/Resource])
+    (:implements [:residential-care-coordination/DomainGovernedArtifact])
+    (:primary-key :residential-care-coordination/entityId)
+    (:required [:residential-care-coordination/entityId :residential-care-coordination/shiftDate :residential-care-coordination/shiftDurationHours :residential-care-coordination/assignedStaffCount :residential-care-coordination/isApproved :residential-care-coordination/submittedAt])
+    (:invariant "currentPhase in {0, 1, 2, 3}")
+    (:meaning "Manages phased rollout from Phase 0 (read-only) through Phase 3, gating actions by current phase level."))
+
+  (class :residential-care-coordination/SupplyRequest
+    (:extends [:kotoba/Resource])
+    (:implements [:residential-care-coordination/DomainGovernedArtifact])
+    (:primary-key :residential-care-coordination/entityId)
+    (:required [:residential-care-coordination/entityId :residential-care-coordination/itemDescription :residential-care-coordination/quantityRequested :residential-care-coordination/requestedAt :residential-care-coordination/isFulfilled :residential-care-coordination/fulfilledAt])
+    (:invariant "Data != Authority; requires VALIDATE_ONLY before execution.")
+    (:meaning "A coordinated request for supplies or materials needed by the residential care facility."))
+
+  (relation :residential-care-coordination/residentProposals
+    (:from :residential-care-coordination/ResidentRecord)
+    (:to :residential-care-coordination/CoordinationProposal)
+    (:foreign-key :residential-care-coordination/entityId))
+
+  (relation :residential-care-coordination/proposalGovernorDecision
+    (:from :residential-care-coordination/CoordinationProposal)
+    (:to :residential-care-coordination/GovernorDecision)
+    (:foreign-key :residential-care-coordination/entityId))
+
+  (relation :residential-care-coordination/residentSafetyConcerns
+    (:from :residential-care-coordination/ResidentRecord)
+    (:to :residential-care-coordination/SafetyConcernFlag)
+    (:foreign-key :residential-care-coordination/entityId))
+
+  (relation :residential-care-coordination/proposalShiftProposals
+    (:from :residential-care-coordination/CoordinationProposal)
+    (:to :residential-care-coordination/StaffShiftProposal)
+    (:foreign-key :residential-care-coordination/entityId))
+
+  (relation :residential-care-coordination/proposalSupplyRequests
+    (:from :residential-care-coordination/CoordinationProposal)
+    (:to :residential-care-coordination/SupplyRequest)
+    (:foreign-key :residential-care-coordination/entityId))
+
+  (action :residential-care-coordination/log-resident-note
+    (:target :residential-care-coordination/CoordinationProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a proposal to log a note about a resident's status, behavior, or well-being for governor review."))
+
+  (action :residential-care-coordination/schedule-family-or-guardian-visit
+    (:target :residential-care-coordination/CoordinationProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a proposal to arrange a visit for a resident's family member or designated guardian."))
+
+  (action :residential-care-coordination/coordinate-supply-request
+    (:target :residential-care-coordination/CoordinationProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a proposal to coordinate a supply or material request for the facility."))
+
+  (action :residential-care-coordination/schedule-staff-shift-proposal
+    (:target :residential-care-coordination/CoordinationProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a proposal for a staff shift arrangement subject to governor approval."))
+
+  (action :residential-care-coordination/flag-safety-concern
+    (:target :residential-care-coordination/CoordinationProposal)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Submit a proposal to raise a safety concern flag for immediate governor attention."))
+
+  (action :residential-care-coordination/resolve-safety-concern
+    (:target :residential-care-coordination/SafetyConcernFlag)
+    (:execution-protocol :validate-only-then-execute)
+    (:authority :none-data-only)
+    (:meaning "Mark a previously raised safety concern as resolved after appropriate follow-up."))
+
+)
